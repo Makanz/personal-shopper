@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import SearchBar from '@/components/SearchBar';
 import ProductList from '@/components/ProductList';
 import { Product, SearchResponse } from '@/types/product';
@@ -10,6 +10,20 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+
+  // Pool of all possible search suggestions
+  const allSuggestions = [
+    'iPhone', 'MacBook', 'PS5', 'Nintendo Switch', 'Camera', 'Bicycle',
+    'Gaming PC', 'Headphones', 'Smartwatch', 'Tablet', 'Laptop',
+    'Xbox', 'PlayStation', 'Drone', 'E-scooter', 'Monitor',
+    'Keyboard', 'Mouse', 'Graphics Card', 'SSD'
+  ];
+
+  // Randomly select 6 suggestions on component mount
+  const randomSuggestions = useMemo(() => {
+    const shuffled = [...allSuggestions].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 6);
+  }, []);
 
   const handleSearch = async (query: string) => {
     setLoading(true);
@@ -90,7 +104,7 @@ export default function Home() {
           <div className="max-w-3xl mx-auto mt-12">
             <h2 className="text-xl font-semibold mb-4 text-center">Try searching for:</h2>
             <div className="flex flex-wrap gap-2 justify-center">
-              {['iPhone', 'MacBook', 'PS5', 'Nintendo Switch', 'Camera', 'Bicycle'].map((example) => (
+              {randomSuggestions.map((example) => (
                 <button
                   key={example}
                   onClick={() => handleSearch(example)}
