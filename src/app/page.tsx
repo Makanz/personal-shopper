@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import SearchBar from '@/components/SearchBar';
 import ProductList from '@/components/ProductList';
 import { Product, SearchResponse } from '@/types/product';
@@ -19,11 +19,11 @@ export default function Home() {
     'Keyboard', 'Mouse', 'Graphics Card', 'SSD'
   ];
 
-  // Randomly select 6 suggestions on component mount
-  const randomSuggestions = useMemo(() => {
+  // Randomly select 6 suggestions on component mount (client-side only)
+  const [randomSuggestions] = useState(() => {
     const shuffled = [...allSuggestions].sort(() => Math.random() - 0.5);
     return shuffled.slice(0, 6);
-  }, []);
+  });
 
   const handleSearch = async (query: string) => {
     setLoading(true);
