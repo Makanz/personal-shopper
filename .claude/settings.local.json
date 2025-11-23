@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir /s \"C:\\Users\\marcu\\source\\repos\\personal-shopper\")",
+      "WebFetch(domain:api.tradera.com)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
