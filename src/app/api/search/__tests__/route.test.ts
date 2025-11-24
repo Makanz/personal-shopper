@@ -289,4 +289,125 @@ describe('Search API', () => {
       expect(blocketProducts?.length).toBe(0);
     });
   });
+
+  describe('Source Selection', () => {
+    it('should only search Tradera when only tradera source is selected', async () => {
+      const traderaHtml = `
+        <html>
+          <body>
+            <div class="item-card_itemCard__XpJ3C">
+              <a href="/item/123">
+                <h2 class="item-card_textTruncateTwoLines__Bp1eQ">Tradera Item</h2>
+              </a>
+            </div>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, traderaHtml);
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test&sources=tradera');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+
+      // Verify only Tradera was called
+      const traderaCalls = mock.history.get.filter(req => req.url?.includes('tradera.com'));
+      const blocketCalls = mock.history.get.filter(req => req.url?.includes('blocket.se'));
+
+      expect(traderaCalls.length).toBeGreaterThan(0);
+      expect(blocketCalls.length).toBe(0);
+    });
+
+    it('should only search Blocket when only blocket source is selected', async () => {
+      const blocketHtml = `
+        <html>
+          <body>
+            <article data-testid="listing-card">
+              <a href="/annons/123">
+                <h2>Blocket Item</h2>
+              </a>
+            </article>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, '<html><body></body></html>');
+      mock.onGet(/blocket\.se/).reply(200, blocketHtml);
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test&sources=blocket');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+
+      // Verify only Blocket was called
+      const traderaCalls = mock.history.get.filter(req => req.url?.includes('tradera.com'));
+      const blocketCalls = mock.history.get.filter(req => req.url?.includes('blocket.se'));
+
+      expect(traderaCalls.length).toBe(0);
+      expect(blocketCalls.length).toBeGreaterThan(0);
+    });
+
+    it('should search both sources when both are selected', async () => {
+      mock.onGet(/tradera\.com/).reply(200, '<html><body></body></html>');
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test&sources=tradera,blocket');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+
+      // Verify both were called
+      const traderaCalls = mock.history.get.filter(req => req.url?.includes('tradera.com'));
+      const blocketCalls = mock.history.get.filter(req => req.url?.includes('blocket.se'));
+
+      expect(traderaCalls.length).toBeGreaterThan(0);
+      expect(blocketCalls.length).toBeGreaterThan(0);
+    });
+
+    it('should default to all sources when sources parameter is not provided', async () => {
+      mock.onGet(/tradera\.com/).reply(200, '<html><body></body></html>');
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+
+      // Verify both were called by default
+      const traderaCalls = mock.history.get.filter(req => req.url?.includes('tradera.com'));
+      const blocketCalls = mock.history.get.filter(req => req.url?.includes('blocket.se'));
+
+      expect(traderaCalls.length).toBeGreaterThan(0);
+      expect(blocketCalls.length).toBeGreaterThan(0);
+    });
+
+    it('should ignore invalid source names', async () => {
+      mock.onGet(/tradera\.com/).reply(200, '<html><body></body></html>');
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test&sources=tradera,invalid,blocket');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+
+      // Should still search both valid sources
+      const traderaCalls = mock.history.get.filter(req => req.url?.includes('tradera.com'));
+      const blocketCalls = mock.history.get.filter(req => req.url?.includes('blocket.se'));
+
+      expect(traderaCalls.length).toBeGreaterThan(0);
+      expect(blocketCalls.length).toBeGreaterThan(0);
+    });
+  });
 });

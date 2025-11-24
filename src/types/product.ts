@@ -18,7 +18,10 @@ export interface SearchResponse {
   count?: number;
 }
 
+export type Source = 'tradera' | 'blocket';
+
 export interface SearchParams {
   query: string;
   sortBy?: 'price-asc' | 'price-desc' | 'endDate' | 'relevance';
+  sources?: Source[];
 }

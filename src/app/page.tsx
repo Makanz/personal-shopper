@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import SearchBar from '@/components/SearchBar';
 import ProductList from '@/components/ProductList';
-import { Product, SearchResponse } from '@/types/product';
+import SourceSelector from '@/components/SourceSelector';
+import { Product, SearchResponse, Source } from '@/types/product';
 
 export default function Home() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -12,6 +13,7 @@ export default function Home() {
   const [hasSearched, setHasSearched] = useState(false);
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [selectedSources, setSelectedSources] = useState<Source[]>(['tradera', 'blocket']);
 
   // Pool of all possible search suggestions
   const allSuggestions = [
@@ -42,7 +44,8 @@ export default function Home() {
     saveSearchToHistory(query);
 
     try {
-      const response = await fetch(`/api/search?query=${encodeURIComponent(query)}`);
+      const sourcesParam = selectedSources.join(',');
+      const response = await fetch(`/api/search?query=${encodeURIComponent(query)}&sources=${sourcesParam}`);
       const result: SearchResponse = await response.json();
 
       if (result.success && result.data) {
@@ -103,6 +106,14 @@ export default function Home() {
           Find the best prices on Swedish marketplaces
         </p>
 
+        {/* Source selector */}
+        <div className="mb-6 flex justify-center">
+          <SourceSelector
+            selectedSources={selectedSources}
+            onSourcesChange={setSelectedSources}
+          />
+        </div>
+
         {/* Search bar */}
         <SearchBar
           onSearch={handleSearch}
@@ -115,7 +126,9 @@ export default function Home() {
         {loading && (
           <div className="text-center py-12">
             <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-            <p className="mt-4 text-gray-600 dark:text-gray-400">Searching Tradera...</p>
+            <p className="mt-4 text-gray-600 dark:text-gray-400">
+              Searching {selectedSources.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' and ')}...
+            </p>
           </div>
         )}
 

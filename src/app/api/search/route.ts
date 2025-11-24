@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import { Product, SearchResponse } from '@/types/product';
+import { Product, SearchResponse, Source } from '@/types/product';
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,13 +15,26 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Scrape both Tradera and Blocket in parallel
-    const [traderaProducts, blocketProducts] = await Promise.all([
-      scrapeTradera(query),
-      scrapeBlocket(query),
-    ]);
+    // Parse sources parameter, default to all sources if not specified
+    const sourcesParam = searchParams.get('sources');
+    const selectedSources: Source[] = sourcesParam
+      ? sourcesParam.split(',').filter(s => s === 'tradera' || s === 'blocket') as Source[]
+      : ['tradera', 'blocket'];
 
-    const allProducts = [...traderaProducts, ...blocketProducts];
+    // Build array of promises for selected sources
+    const scrapePromises: Promise<Product[]>[] = [];
+
+    if (selectedSources.includes('tradera')) {
+      scrapePromises.push(scrapeTradera(query));
+    }
+
+    if (selectedSources.includes('blocket')) {
+      scrapePromises.push(scrapeBlocket(query));
+    }
+
+    // Execute all selected scrapers in parallel
+    const results = await Promise.all(scrapePromises);
+    const allProducts = results.flat();
 
     return NextResponse.json<SearchResponse>({
       success: true,
