@@ -196,17 +196,38 @@ describe('Search API', () => {
   });
 
   describe('Blocket scraper', () => {
-    it('should parse Blocket products with all fields', async () => {
+    it('should parse Blocket products with all fields from JSON-LD structured data', async () => {
       const html = `
         <html>
+          <head>
+            <script type="application/ld+json" id="seoStructuredData">
+            {
+              "@context": "https://schema.org",
+              "@type": "CollectionPage",
+              "mainEntity": {
+                "@type": "ItemList",
+                "itemListElement": [
+                  {
+                    "@type": "ListItem",
+                    "position": 1,
+                    "item": {
+                      "@type": "Product",
+                      "name": "Mountain Bike",
+                      "offers": {
+                        "@type": "Offer",
+                        "price": "3000",
+                        "priceCurrency": "SEK"
+                      },
+                      "image": "https://cdn.blocket.se/bike.jpg",
+                      "url": "https://www.blocket.se/recommerce/forsale/item/789"
+                    }
+                  }
+                ]
+              }
+            }
+            </script>
+          </head>
           <body>
-            <article data-testid="listing-card" data-item-id="blocket-789">
-              <a href="/annons/789">
-                <h2>Mountain Bike</h2>
-                <img src="https://cdn.blocket.se/bike.jpg" />
-              </a>
-              <div class="price">3 000 kr</div>
-            </article>
           </body>
         </html>
       `;
@@ -220,6 +241,7 @@ describe('Search API', () => {
 
       const blocketProducts = data.data?.filter((p: any) => p.source === 'blocket');
       expect(blocketProducts).toBeDefined();
+      expect(blocketProducts?.length).toBeGreaterThan(0);
 
       if (blocketProducts && blocketProducts.length > 0) {
         const product = blocketProducts[0];
@@ -227,19 +249,54 @@ describe('Search API', () => {
         expect(product.price).toBe(3000);
         expect(product.currency).toBe('SEK');
         expect(product.source).toBe('blocket');
-        expect(product.url).toContain('blocket.se');
+        expect(product.url).toBe('https://www.blocket.se/recommerce/forsale/item/789');
+        expect(product.imageUrl).toBe('https://cdn.blocket.se/bike.jpg');
       }
     });
 
-    it('should handle relative URLs correctly', async () => {
+    it('should handle multiple products from JSON-LD structured data', async () => {
       const html = `
         <html>
+          <head>
+            <script type="application/ld+json" id="seoStructuredData">
+            {
+              "@context": "https://schema.org",
+              "@type": "CollectionPage",
+              "mainEntity": {
+                "@type": "ItemList",
+                "itemListElement": [
+                  {
+                    "@type": "ListItem",
+                    "position": 1,
+                    "item": {
+                      "@type": "Product",
+                      "name": "Test Item 1",
+                      "offers": {
+                        "@type": "Offer",
+                        "price": "100"
+                      },
+                      "url": "https://www.blocket.se/recommerce/forsale/item/123"
+                    }
+                  },
+                  {
+                    "@type": "ListItem",
+                    "position": 2,
+                    "item": {
+                      "@type": "Product",
+                      "name": "Test Item 2",
+                      "offers": {
+                        "@type": "Offer",
+                        "price": "200"
+                      },
+                      "url": "https://www.blocket.se/recommerce/forsale/item/456"
+                    }
+                  }
+                ]
+              }
+            }
+            </script>
+          </head>
           <body>
-            <article data-testid="listing-card">
-              <a href="/annons/123">
-                <h2>Test Item</h2>
-              </a>
-            </article>
           </body>
         </html>
       `;
@@ -253,10 +310,11 @@ describe('Search API', () => {
 
       const blocketProducts = data.data?.filter((p: any) => p.source === 'blocket');
 
-      if (blocketProducts && blocketProducts.length > 0) {
-        expect(blocketProducts[0].url).toMatch(/^https?:\/\//);
-        expect(blocketProducts[0].url).toContain('blocket.se');
-      }
+      expect(blocketProducts?.length).toBe(2);
+      expect(blocketProducts?.[0].title).toBe('Test Item 1');
+      expect(blocketProducts?.[0].price).toBe(100);
+      expect(blocketProducts?.[1].title).toBe('Test Item 2');
+      expect(blocketProducts?.[1].price).toBe(200);
     });
 
     it('should return empty array on Blocket error without affecting Tradera', async () => {

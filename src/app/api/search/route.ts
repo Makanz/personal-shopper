@@ -176,82 +176,47 @@ async function scrapeBlocket(query: string): Promise<Product[]> {
     const $ = cheerio.load(html);
     const products: Product[] = [];
 
-    // Parse search results
-    // Blocket uses data-testid="listing-card" or article elements
-    $('article[data-testid="listing-card"], article.Card, div[data-cy="ad-item"]').each((index, element) => {
+    // Blocket uses JSON-LD structured data for SEO, which contains all product information
+    // Look for the seoStructuredData script tag
+    const structuredDataScript = $('script#seoStructuredData').html();
+
+    if (structuredDataScript) {
       try {
-        const $item = $(element);
+        const structuredData = JSON.parse(structuredDataScript);
 
-        // Extract product details - Blocket structure
-        const title = $item.find('h2, [class*="subject"], [class*="title"]').first().text().trim();
-        const priceText = $item.find('[class*="price"], [data-testid="price"]').first().text().trim();
-        const imageUrl = $item.find('img').first().attr('src') || $item.find('img').first().attr('data-src') || null;
-        const relativeUrl = $item.find('a').first().attr('href');
-        const itemId = $item.attr('data-item-id') || $item.attr('id') || `blocket-${index}`;
+        // The structure has a mainEntity.itemListElement array with products
+        if (structuredData.mainEntity?.itemListElement) {
+          structuredData.mainEntity.itemListElement.forEach((item: any, index: number) => {
+            try {
+              const product = item.item;
 
-        // Parse price (Blocket typically shows "X kr" or "X:-")
-        const priceMatch = priceText.match(/[\d\s]+/);
-        const price = priceMatch ? parseFloat(priceMatch[0].replace(/\s/g, '')) : 0;
+              if (product && product.name && product.url) {
+                const priceValue = parseFloat(product.offers?.price || '0');
 
-        // Build absolute URL
-        const absoluteUrl = relativeUrl?.startsWith('http')
-          ? relativeUrl
-          : relativeUrl?.startsWith('/')
-            ? `https://www.blocket.se${relativeUrl}`
-            : relativeUrl
-              ? `https://www.blocket.se/${relativeUrl}`
-              : '';
-
-        // Only add if we have at least a title and URL
-        if (title && relativeUrl && absoluteUrl) {
-          products.push({
-            id: itemId,
-            title,
-            price,
-            currency: 'SEK',
-            imageUrl,
-            url: absoluteUrl,
-            source: 'blocket',
+                products.push({
+                  id: product.url.split('/').pop() || `blocket-${index}`,
+                  title: product.name,
+                  price: priceValue,
+                  currency: 'SEK',
+                  imageUrl: product.image || null,
+                  url: product.url,
+                  source: 'blocket',
+                });
+              }
+            } catch (itemError) {
+              console.error('Error parsing Blocket structured data item:', itemError);
+              // Continue to next item
+            }
           });
         }
-      } catch (itemError) {
-        console.error('Error parsing Blocket item:', itemError);
-        // Continue to next item
+      } catch (jsonError) {
+        console.error('Error parsing Blocket JSON-LD structured data:', jsonError);
       }
-    });
+    }
 
-    // If no products found with primary selectors, try alternative approach
+    // If we still have no products, log for debugging
     if (products.length === 0) {
-      console.log('No products found with primary selectors, trying alternative approach');
-
-      // Try to find any links that look like product links (Blocket item URLs)
-      $('a[href*="/annons/"], a[href*="/produkt/"]').each((index, element) => {
-        try {
-          const $link = $(element);
-          const href = $link.attr('href');
-          const title = $link.text().trim() || $link.find('h2, h3, span').text().trim();
-
-          if (title && href && !products.find(p => p.url.includes(href))) {
-            const absoluteUrl = href.startsWith('http')
-              ? href
-              : href.startsWith('/')
-                ? `https://www.blocket.se${href}`
-                : `https://www.blocket.se/${href}`;
-
-            products.push({
-              id: `blocket-alt-${index}`,
-              title,
-              price: 0,
-              currency: 'SEK',
-              imageUrl: null,
-              url: absoluteUrl,
-              source: 'blocket',
-            });
-          }
-        } catch (err) {
-          // Skip this item
-        }
-      });
+      console.log('No products found in Blocket structured data');
     }
 
     return products;
