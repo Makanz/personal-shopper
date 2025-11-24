@@ -7,12 +7,33 @@ interface ProductListProps {
   products: Product[];
   viewMode: 'grid' | 'list';
   onViewModeChange: (mode: 'grid' | 'list') => void;
+  onAddToWatchlist?: (product: Product) => void;
+  onRemoveFromWatchlist?: (productId: string) => void;
+  isInWatchlist?: (productId: string) => boolean;
 }
 
 type SortOption = 'price-asc' | 'price-desc' | 'relevance';
 
-export default function ProductList({ products, viewMode, onViewModeChange }: ProductListProps) {
+export default function ProductList({
+  products,
+  viewMode,
+  onViewModeChange,
+  onAddToWatchlist,
+  onRemoveFromWatchlist,
+  isInWatchlist
+}: ProductListProps) {
   const [sortBy, setSortBy] = useState<SortOption>('relevance');
+
+  const handleWatchlistToggle = (e: React.MouseEvent, product: Product) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (isInWatchlist && isInWatchlist(product.id)) {
+      onRemoveFromWatchlist?.(product.id);
+    } else {
+      onAddToWatchlist?.(product);
+    }
+  };
 
   // Sort products based on selected option
   const sortedProducts = useMemo(() => {
@@ -126,6 +147,29 @@ export default function ProductList({ products, viewMode, onViewModeChange }: Pr
                     </svg>
                   </div>
                 )}
+                {/* Watchlist button */}
+                {onAddToWatchlist && isInWatchlist && (
+                  <button
+                    onClick={(e) => handleWatchlistToggle(e, product)}
+                    className="absolute top-2 left-2 p-2 bg-white dark:bg-gray-800 rounded-full shadow-md hover:scale-110 transition-transform"
+                    title={isInWatchlist(product.id) ? 'Remove from watchlist' : 'Add to watchlist'}
+                  >
+                    <svg
+                      className="w-5 h-5"
+                      fill={isInWatchlist(product.id) ? 'currentColor' : 'none'}
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      style={{ color: isInWatchlist(product.id) ? '#ef4444' : 'currentColor' }}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                      />
+                    </svg>
+                  </button>
+                )}
                 {/* Source badge */}
                 <div className={`absolute top-2 right-2 text-white text-xs font-semibold px-2 py-1 rounded ${
                   product.source === 'tradera' ? 'bg-yellow-500' : 'bg-red-500'
@@ -208,6 +252,29 @@ export default function ProductList({ products, viewMode, onViewModeChange }: Pr
                       />
                     </svg>
                   </div>
+                )}
+                {/* Watchlist button */}
+                {onAddToWatchlist && isInWatchlist && (
+                  <button
+                    onClick={(e) => handleWatchlistToggle(e, product)}
+                    className="absolute top-2 left-2 p-2 bg-white dark:bg-gray-800 rounded-full shadow-md hover:scale-110 transition-transform"
+                    title={isInWatchlist(product.id) ? 'Remove from watchlist' : 'Add to watchlist'}
+                  >
+                    <svg
+                      className="w-5 h-5"
+                      fill={isInWatchlist(product.id) ? 'currentColor' : 'none'}
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      style={{ color: isInWatchlist(product.id) ? '#ef4444' : 'currentColor' }}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                      />
+                    </svg>
+                  </button>
                 )}
                 {/* Source badge */}
                 <div className={`absolute top-2 right-2 text-white text-xs font-semibold px-2 py-1 rounded ${

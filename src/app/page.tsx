@@ -4,7 +4,9 @@ import { useState, useEffect } from 'react';
 import SearchBar from '@/components/SearchBar';
 import ProductList from '@/components/ProductList';
 import SourceSelector from '@/components/SourceSelector';
+import Watchlist from '@/components/Watchlist';
 import { Product, SearchResponse, Source } from '@/types/product';
+import { useWatchlist } from '@/hooks/useWatchlist';
 
 export default function Home() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -14,6 +16,9 @@ export default function Home() {
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedSources, setSelectedSources] = useState<Source[]>(['tradera', 'blocket']);
+  const [currentView, setCurrentView] = useState<'search' | 'watchlist'>('search');
+
+  const { watchlist, addToWatchlist, removeFromWatchlist, isInWatchlist, clearWatchlist } = useWatchlist();
 
   // Pool of all possible search suggestions
   const allSuggestions = [
@@ -102,25 +107,67 @@ export default function Home() {
     <div className="min-h-screen p-8 pb-20 sm:p-20">
       <main className="max-w-6xl mx-auto">
         <h1 className="text-4xl font-bold mb-4 text-center">Personal Shopper</h1>
-        <p className="text-center mb-12 text-gray-600 dark:text-gray-400">
+        <p className="text-center mb-8 text-gray-600 dark:text-gray-400">
           Find the best prices on Swedish marketplaces
         </p>
 
-        {/* Source selector */}
-        <div className="mb-6 flex justify-center">
-          <SourceSelector
-            selectedSources={selectedSources}
-            onSourcesChange={setSelectedSources}
-          />
+        {/* View navigation */}
+        <div className="flex justify-center mb-8">
+          <div className="inline-flex rounded-lg border border-gray-300 dark:border-gray-600 p-1">
+            <button
+              onClick={() => setCurrentView('search')}
+              className={`px-6 py-2 rounded-lg font-medium transition-colors ${
+                currentView === 'search'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+            >
+              Search
+            </button>
+            <button
+              onClick={() => setCurrentView('watchlist')}
+              className={`px-6 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
+                currentView === 'watchlist'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+              }`}
+            >
+              <svg
+                className="w-5 h-5"
+                fill={currentView === 'watchlist' ? 'currentColor' : 'none'}
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                />
+              </svg>
+              Watchlist {watchlist.length > 0 && `(${watchlist.length})`}
+            </button>
+          </div>
         </div>
 
-        {/* Search bar */}
-        <SearchBar
-          onSearch={handleSearch}
-          loading={loading}
-          searchHistory={searchHistory}
-          onClearHistory={clearSearchHistory}
-        />
+        {/* Search View */}
+        {currentView === 'search' && (
+          <>
+            {/* Source selector */}
+            <div className="mb-6 flex justify-center">
+              <SourceSelector
+                selectedSources={selectedSources}
+                onSourcesChange={setSelectedSources}
+              />
+            </div>
+
+            {/* Search bar */}
+            <SearchBar
+              onSearch={handleSearch}
+              loading={loading}
+              searchHistory={searchHistory}
+              onClearHistory={clearSearchHistory}
+            />
 
         {/* Loading indicator */}
         {loading && (
@@ -159,26 +206,47 @@ export default function Home() {
           </div>
         )}
 
-        {!loading && products.length > 0 && (
-          <ProductList products={products} viewMode={viewMode} onViewModeChange={setViewMode} />
+            {!loading && products.length > 0 && (
+              <ProductList
+                products={products}
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                onAddToWatchlist={addToWatchlist}
+                onRemoveFromWatchlist={removeFromWatchlist}
+                isInWatchlist={isInWatchlist}
+              />
+            )}
+
+            {/* Initial state - show example searches */}
+            {!hasSearched && (
+              <div className="max-w-3xl mx-auto mt-12">
+                <h2 className="text-xl font-semibold mb-4 text-center">Try searching for:</h2>
+                <div className="flex flex-wrap gap-2 justify-center">
+                  {randomSuggestions.map((example) => (
+                    <button
+                      key={example}
+                      onClick={() => handleSearch(example)}
+                      className="px-4 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
 
-        {/* Initial state - show example searches */}
-        {!hasSearched && (
-          <div className="max-w-3xl mx-auto mt-12">
-            <h2 className="text-xl font-semibold mb-4 text-center">Try searching for:</h2>
-            <div className="flex flex-wrap gap-2 justify-center">
-              {randomSuggestions.map((example) => (
-                <button
-                  key={example}
-                  onClick={() => handleSearch(example)}
-                  className="px-4 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                >
-                  {example}
-                </button>
-              ))}
-            </div>
-          </div>
+        {/* Watchlist View */}
+        {currentView === 'watchlist' && (
+          <Watchlist
+            products={watchlist}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            onRemoveFromWatchlist={removeFromWatchlist}
+            onClearWatchlist={clearWatchlist}
+            isInWatchlist={isInWatchlist}
+          />
         )}
       </main>
     </div>
