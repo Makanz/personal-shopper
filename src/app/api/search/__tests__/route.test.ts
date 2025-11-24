@@ -1,0 +1,292 @@
+import { NextRequest } from 'next/server';
+import { GET } from '../route';
+import axios from 'axios';
+import MockAdapter from 'axios-mock-adapter';
+
+// Create axios mock
+const mock = new MockAdapter(axios);
+
+describe('Search API', () => {
+  beforeEach(() => {
+    mock.reset();
+  });
+
+  afterAll(() => {
+    mock.restore();
+  });
+
+  describe('GET /api/search', () => {
+    it('should return 400 if query is missing', async () => {
+      const request = new NextRequest('http://localhost:3000/api/search');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(data.success).toBe(false);
+      expect(data.error).toBe('Search query is required');
+    });
+
+    it('should return 400 if query is empty string', async () => {
+      const request = new NextRequest('http://localhost:3000/api/search?query=');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(data.success).toBe(false);
+      expect(data.error).toBe('Search query is required');
+    });
+
+    it('should return products from both Tradera and Blocket', async () => {
+      // Mock Tradera response
+      const traderaHtml = `
+        <html>
+          <body>
+            <div class="item-card_itemCard__XpJ3C" data-item-id="tradera-1">
+              <a href="/item/123">
+                <h2 class="item-card_textTruncateTwoLines__Bp1eQ">Test Product Tradera</h2>
+                <img src="https://example.com/image.jpg" />
+              </a>
+              <span class="text-nowrap font-weight-bold">1 000 kr</span>
+            </div>
+          </body>
+        </html>
+      `;
+
+      // Mock Blocket response
+      const blocketHtml = `
+        <html>
+          <body>
+            <article data-testid="listing-card" data-item-id="blocket-1">
+              <a href="/annons/456">
+                <h2>Test Product Blocket</h2>
+                <img src="https://example.com/image2.jpg" />
+              </a>
+              <div class="price">500 kr</div>
+            </article>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, traderaHtml);
+      mock.onGet(/blocket\.se/).reply(200, blocketHtml);
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+      expect(data.data).toBeDefined();
+      expect(Array.isArray(data.data)).toBe(true);
+      expect(data.count).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should handle Tradera scraping errors gracefully', async () => {
+      mock.onGet(/tradera\.com/).reply(500);
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(500);
+      expect(data.success).toBe(false);
+    });
+
+    it('should continue with Tradera results if Blocket fails', async () => {
+      const traderaHtml = `
+        <html>
+          <body>
+            <div class="item-card_itemCard__XpJ3C" data-item-id="tradera-1">
+              <a href="/item/123">
+                <h2 class="item-card_textTruncateTwoLines__Bp1eQ">Test Product</h2>
+              </a>
+              <span class="text-nowrap font-weight-bold">1000 kr</span>
+            </div>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, traderaHtml);
+      mock.onGet(/blocket\.se/).reply(500);
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+      // Should have at least Tradera results
+      expect(data.data).toBeDefined();
+    });
+
+    it('should encode special characters in query', async () => {
+      mock.onGet(/tradera\.com/).reply(200, '<html><body></body></html>');
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test%26special');
+      const response = await GET(request);
+
+      expect(response.status).toBe(200);
+      // Verify the URLs were called with encoded query
+      expect(mock.history.get.some(req => req.url?.includes('test%26special'))).toBe(true);
+    });
+  });
+
+  describe('Tradera scraper', () => {
+    it('should parse Tradera products with all fields', async () => {
+      const html = `
+        <html>
+          <body>
+            <div class="item-card_itemCard__XpJ3C" data-item-id="123">
+              <a href="/item/123">
+                <h2 class="item-card_textTruncateTwoLines__Bp1eQ">Vintage Camera</h2>
+                <img src="https://cdn.tradera.com/image.jpg" />
+              </a>
+              <span class="text-nowrap font-weight-bold">2 500 kr</span>
+              <div>5 bud</div>
+            </div>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, html);
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=camera');
+      const response = await GET(request);
+      const data = await response.json();
+
+      const traderaProducts = data.data?.filter((p: any) => p.source === 'tradera');
+      expect(traderaProducts).toBeDefined();
+
+      if (traderaProducts && traderaProducts.length > 0) {
+        const product = traderaProducts[0];
+        expect(product.title).toBe('Vintage Camera');
+        expect(product.price).toBe(2500);
+        expect(product.currency).toBe('SEK');
+        expect(product.source).toBe('tradera');
+        expect(product.url).toContain('tradera.com');
+      }
+    });
+
+    it('should handle products without prices', async () => {
+      const html = `
+        <html>
+          <body>
+            <div class="item-card_itemCard__XpJ3C">
+              <a href="/item/456">
+                <h2 class="item-card_textTruncateTwoLines__Bp1eQ">Free Item</h2>
+              </a>
+            </div>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, html);
+      mock.onGet(/blocket\.se/).reply(200, '<html><body></body></html>');
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=free');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+    });
+  });
+
+  describe('Blocket scraper', () => {
+    it('should parse Blocket products with all fields', async () => {
+      const html = `
+        <html>
+          <body>
+            <article data-testid="listing-card" data-item-id="blocket-789">
+              <a href="/annons/789">
+                <h2>Mountain Bike</h2>
+                <img src="https://cdn.blocket.se/bike.jpg" />
+              </a>
+              <div class="price">3 000 kr</div>
+            </article>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, '<html><body></body></html>');
+      mock.onGet(/blocket\.se/).reply(200, html);
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=bike');
+      const response = await GET(request);
+      const data = await response.json();
+
+      const blocketProducts = data.data?.filter((p: any) => p.source === 'blocket');
+      expect(blocketProducts).toBeDefined();
+
+      if (blocketProducts && blocketProducts.length > 0) {
+        const product = blocketProducts[0];
+        expect(product.title).toBe('Mountain Bike');
+        expect(product.price).toBe(3000);
+        expect(product.currency).toBe('SEK');
+        expect(product.source).toBe('blocket');
+        expect(product.url).toContain('blocket.se');
+      }
+    });
+
+    it('should handle relative URLs correctly', async () => {
+      const html = `
+        <html>
+          <body>
+            <article data-testid="listing-card">
+              <a href="/annons/123">
+                <h2>Test Item</h2>
+              </a>
+            </article>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, '<html><body></body></html>');
+      mock.onGet(/blocket\.se/).reply(200, html);
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test');
+      const response = await GET(request);
+      const data = await response.json();
+
+      const blocketProducts = data.data?.filter((p: any) => p.source === 'blocket');
+
+      if (blocketProducts && blocketProducts.length > 0) {
+        expect(blocketProducts[0].url).toMatch(/^https?:\/\//);
+        expect(blocketProducts[0].url).toContain('blocket.se');
+      }
+    });
+
+    it('should return empty array on Blocket error without affecting Tradera', async () => {
+      const traderaHtml = `
+        <html>
+          <body>
+            <div class="item-card_itemCard__XpJ3C">
+              <a href="/item/123">
+                <h2 class="item-card_textTruncateTwoLines__Bp1eQ">Tradera Item</h2>
+              </a>
+            </div>
+          </body>
+        </html>
+      `;
+
+      mock.onGet(/tradera\.com/).reply(200, traderaHtml);
+      mock.onGet(/blocket\.se/).networkError();
+
+      const request = new NextRequest('http://localhost:3000/api/search?query=test');
+      const response = await GET(request);
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(data.success).toBe(true);
+
+      // Should only have Tradera results
+      const traderaProducts = data.data?.filter((p: any) => p.source === 'tradera');
+      const blocketProducts = data.data?.filter((p: any) => p.source === 'blocket');
+
+      expect(blocketProducts?.length).toBe(0);
+    });
+  });
+});

@@ -5,7 +5,7 @@ export interface Product {
   currency: string;
   imageUrl: string | null;
   url: string;
-  source: 'tradera';
+  source: 'tradera' | 'blocket';
   endDate?: string; // ISO date string for auction end time
   bids?: number;
   itemType?: 'auction' | 'buyItNow' | 'both';
