@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import SearchBar from '@/components/SearchBar';
 import ProductList from '@/components/ProductList';
 import { Product, SearchResponse } from '@/types/product';
@@ -10,6 +10,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchHistory, setSearchHistory] = useState<string[]>([]);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Pool of all possible search suggestions
   const allSuggestions = [
@@ -20,15 +22,24 @@ export default function Home() {
   ];
 
   // Randomly select 6 suggestions on component mount (client-side only)
-  const [randomSuggestions] = useState(() => {
+  const [randomSuggestions, setRandomSuggestions] = useState<string[]>([]);
+
+  useEffect(() => {
+    // Only randomize on the client side after mount
     const shuffled = [...allSuggestions].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, 6);
-  });
+    setRandomSuggestions(shuffled.slice(0, 6));
+
+    // Load search history from localStorage
+    setSearchHistory(getSearchHistory());
+  }, []);
 
   const handleSearch = async (query: string) => {
     setLoading(true);
     setError('');
     setHasSearched(true);
+
+    // Save to search history
+    saveSearchToHistory(query);
 
     try {
       const response = await fetch(`/api/search?query=${encodeURIComponent(query)}`);
@@ -51,6 +62,39 @@ export default function Home() {
     }
   };
 
+  const saveSearchToHistory = (query: string) => {
+    try {
+      const history = getSearchHistory();
+      // Remove query if it already exists
+      const filtered = history.filter(item => item.toLowerCase() !== query.toLowerCase());
+      // Add to the beginning of the array
+      const updated = [query, ...filtered].slice(0, 10); // Keep last 10 searches
+      localStorage.setItem('searchHistory', JSON.stringify(updated));
+      setSearchHistory(updated);
+    } catch (error) {
+      // Silently fail if localStorage is not available
+      console.error('Failed to save search history:', error);
+    }
+  };
+
+  const getSearchHistory = (): string[] => {
+    try {
+      const history = localStorage.getItem('searchHistory');
+      return history ? JSON.parse(history) : [];
+    } catch (error) {
+      return [];
+    }
+  };
+
+  const clearSearchHistory = () => {
+    try {
+      localStorage.removeItem('searchHistory');
+      setSearchHistory([]);
+    } catch (error) {
+      console.error('Failed to clear search history:', error);
+    }
+  };
+
   return (
     <div className="min-h-screen p-8 pb-20 sm:p-20">
       <main className="max-w-6xl mx-auto">
@@ -60,7 +104,12 @@ export default function Home() {
         </p>
 
         {/* Search bar */}
-        <SearchBar onSearch={handleSearch} loading={loading} />
+        <SearchBar
+          onSearch={handleSearch}
+          loading={loading}
+          searchHistory={searchHistory}
+          onClearHistory={clearSearchHistory}
+        />
 
         {/* Loading indicator */}
         {loading && (
@@ -97,7 +146,9 @@ export default function Home() {
           </div>
         )}
 
-        {!loading && products.length > 0 && <ProductList products={products} />}
+        {!loading && products.length > 0 && (
+          <ProductList products={products} viewMode={viewMode} onViewModeChange={setViewMode} />
+        )}
 
         {/* Initial state - show example searches */}
         {!hasSearched && (
