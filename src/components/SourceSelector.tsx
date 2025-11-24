@@ -8,8 +8,8 @@ interface SourceSelectorProps {
 }
 
 const SOURCES: { id: Source; label: string; color: string }[] = [
-  { id: 'tradera', label: 'Tradera', color: 'bg-blue-500' },
-  { id: 'blocket', label: 'Blocket', color: 'bg-green-500' },
+  { id: 'tradera', label: 'Tradera', color: 'bg-yellow-500' },
+  { id: 'blocket', label: 'Blocket', color: 'bg-red-500' },
 ];
 
 export default function SourceSelector({ selectedSources, onSourcesChange }: SourceSelectorProps) {
